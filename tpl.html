@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Norske dialektar – interaktivt kart</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --bg2:#131a23; --fg:#e6edf3; --dim:#8b98a5;
+    --nord:#5b9bd5; --trond:#59b58a; --vest:#c98fd0; --sor:#e0a458; --aust:#e0705c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  header{padding:18px 22px 10px;border-bottom:1px solid #1e2733}
+  header h1{margin:0;font-size:19px;letter-spacing:.2px}
+  header h1 span{color:var(--dim);font-weight:400}
+  header p{margin:6px 0 0;color:var(--dim);font-size:13px;max-width:74ch;line-height:1.45}
+  #wrap{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:0;min-height:0}
+  #mapcol{position:relative;padding:10px;min-width:0}
+  #map{width:100%;height:78vh;display:block;touch-action:none;
+    background:radial-gradient(ellipse at 45% 40%,#16202c 0%,#0d1117 75%);
+    border:1px solid #1e2733;border-radius:10px;cursor:grab}
+  #map:active{cursor:grabbing}
+  #controls{position:absolute;top:20px;left:20px;display:flex;flex-direction:column;gap:6px;
+    background:rgba(13,17,23,.82);border:1px solid #22303d;border-radius:9px;padding:9px;
+    backdrop-filter:blur(3px);font-size:12px}
+  #controls label{display:flex;align-items:center;gap:6px;cursor:pointer;color:#cfd9e2}
+  #controls .btns{display:flex;flex-wrap:wrap;gap:4px;max-width:210px;margin-top:2px}
+  #controls button{background:#1b2530;border:1px solid #2b3a48;color:#cfd9e2;border-radius:6px;
+    padding:3px 7px;font-size:11px;cursor:pointer;font-family:inherit}
+  #controls button:hover{background:#243140;border-color:#3b4d5e}
+  #legend{position:absolute;bottom:22px;left:20px;background:rgba(13,17,23,.82);border:1px solid #22303d;
+    border-radius:9px;padding:8px 10px;font-size:11.5px;line-height:1.75;color:#cfd9e2}
+  #legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  aside{border-left:1px solid #1e2733;background:var(--bg2);padding:16px 16px 30px;
+    height:calc(78vh + 20px);overflow-y:auto}
+  aside h2{font-size:15px;margin:0 0 4px}
+  aside .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 14px}
+  .chip{background:#1b2530;border:1px solid #2b3a48;border-radius:20px;padding:2px 9px;font-size:11.5px;
+    cursor:pointer;color:#cfd9e2}
+  .chip[aria-pressed="true"]{background:#2a3a4b;border-color:#4a6b88;color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:4px 6px;border-bottom:1px solid #1f2a36;vertical-align:top}
+  th{color:var(--dim);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  td.w{color:#9fb4c7}
+  .fact{margin-top:14px;font-size:12.5px;line-height:1.5;color:#cfd9e2;background:#101822;
+    border-left:2px solid;padding:10px 11px;border-radius:0 7px 7px 0}
+  .empty{color:var(--dim);font-size:12.5px;line-height:1.5}
+  footer{grid-column:1/-1;border-top:1px solid #1e2733;padding:10px 22px;color:#6f7d8a;font-size:11px}
+  footer a{color:#8b98a5}
+  .lbl{font-size:12px;fill:#dfe8f0;paint-order:stroke;stroke:#0d1117;stroke-width:3px;
+    stroke-linejoin:round;pointer-events:none;font-family:inherit}
+  .lbl.local{fill:#c3cfda}
+  .marker{cursor:pointer;stroke:#0d1117;stroke-width:2px}
+  .marker.sel{stroke:#fff;stroke-width:2.5px}
+  .fy{stroke:#0e141b;stroke-width:.7px}
+  @media (max-width:900px){#wrap{grid-template-columns:1fr}aside{height:auto;border-left:0;border-top:1px solid #1e2733}#map{height:62vh}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Norske dialektar <span>— klikk på stadene, zoom, samanlikn</span></h1>
+  <p>Dei store målmerka først; haka av for «lokale mål» og sjå korleis fjella har laga små språkøyar. Skiljet Austlandet/Trøndelag mot Vestlandet/Nord-Noreg går i store drag langs Langfjella, men det er i dalane og på fjordkantane at naboar seier «eg» og «æ» om einannan.</p>
+</header>
+<div id="wrap">
+  <div id="mapcol">
+    <svg id="map" viewBox="0 0 900 1000" preserveAspectRatio="xMidYMid meet" role="img"
+         aria-label="Interaktivt kart over norske dialektar"></svg>
+    <div id="controls">
+      <label><input type="checkbox" id="tBig" checked> store målmerke</label>
+      <label><input type="checkbox" id="tLocal"> lokale mål</label>
+      <div class="btns">
+        <button data-z="all">Heile Noreg</button>
+        <button data-z="nord">Nord-Noreg</button>
+        <button data-z="trond">Trøndelag</button>
+        <button data-z="vest">Vestlandet</button>
+        <button data-z="aust">Austlandet</button>
+        <button data-z="sør">Sørlandet</button>
+      </div>
+    </div>
+    <div id="legend"></div>
+  </div>
+  <aside>
+    <h2 id="ttl">Samanlikning</h2>
+    <div class="sub" id="sub">Ingen valde enno – klikk på ein stad i kartet.</div>
+    <div id="body" class="empty">Prøv t.d. Bergen mot Voss, eller Sogndal mot Florø: to fjordarmar, to infinitivsendingar.</div>
+  </aside>
+  <footer>Grenser og former er forenkla oversyn; fylkesgrensene er Natural Earth (public domain), skildringane byggjer på Store norske leksikon sine dialektartiklar.</footer>
+</div>
+<script>
+const DATA = __DATA__;
+
+const RG = {
+  nord:  {label:'Nordnorsk',        c:'#5b9bd5'},
+  trond: {label:'Trøndersk',        c:'#59b58a'},
+  vest:  {label:'Vestnorsk',        c:'#c98fd0'},
+  'sør': {label:'Sørlandsk',        c:'#e0a458'},
+  aust:  {label:'Austnorsk',        c:'#e0705c'}
+};
+const W=900, H=1000;
+const svg = d3.select('#map');
+const gRoot = svg.append('g');
+const gFy = gRoot.append('g');
+const gMark = gRoot.append('g');
+
+const fylkeFC = {type:'FeatureCollection', features: DATA.polys.map(p=>({
+  type:'Feature', properties:{fylke:p.fylke, region:p.region},
+  geometry:{type:'Polygon', coordinates:[p.x.map((x,i)=>[x,p.y[i]])]}
+}))};
+
+const projection = d3.geoMercator().fitExtent([[30,25],[W-70,H-25]], fylkeFC);
+const path = d3.geoPath(projection);
+
+gFy.selectAll('path').data(DATA.polys).join('path')
+  .attr('class','fy')
+  .attr('d', d => path({type:'Polygon',coordinates:[d.x.map((x,i)=>[x,d.y[i]])]}))
+  .attr('fill', d => RG[d.region].c)
+  .attr('fill-opacity', .20)
+  .append('title').text(d => d.fylke);
+
+const zoom = d3.zoom().scaleExtent([1, 14]).on('zoom', e => {
+  gRoot.attr('transform', e.transform);
+  const k = e.transform.k;
+  gMark.selectAll('circle').attr('r', d => d._r / k);
+  gMark.selectAll('text').attr('font-size', d => (d.lvl==='big'?12.5:11.5)/k)
+       .attr('dy', d => (d._r/k) + 11/k + 3/k);
+  gFy.selectAll('path').attr('stroke-width', .7/k);
+  gMark.selectAll('text.local').attr('opacity', k > 1.55 ? 1 : 0);
+});
+svg.call(zoom).on('dblclick.zoom', null);
+
+const markers = gMark.selectAll('g.pl').data(DATA.places).join('g').attr('class','pl')
+  .attr('transform', d => {
+    const p = projection([d.lon, d.lat]); return `translate(${p[0]},${p[1]})`;
+  });
+const sel = new Set();
+
+DATA.places.forEach(d => { d._r = d.lvl === 'big' ? 8 : 5.5; });
+
+markers.filter(d=>d.lvl==='big').append('circle')
+  .attr('class','marker').attr('r', d=>d._r).attr('fill', d=>RG[d.grp].c);
+markers.filter(d=>d.lvl==='local').append('circle')
+  .attr('class','marker').attr('r', d=>d._r).attr('fill', d=>RG[d.grp].c)
+  .attr('fill-opacity', .92);
+markers.append('text')
+  .attr('class', d => d.lvl==='big'?'lbl':'lbl local')
+  .attr('text-anchor','middle')
+  .text(d=>d.n);
+markers.append('title').text(d=>d.n + ' — ' + d.omr);
+
+markers.on('click', (ev, d) => {
+  ev.stopPropagation();
+  if (sel.has(d.n)) sel.delete(d.n); else { if (sel.size >= 4) sel.delete([...sel][0]); sel.add(d.n); }
+  paint();
+});
+svg.on('click', () => { sel.clear(); paint(); });
+
+function isOn(d){ return d.lvl==='big' ? d3.select('#tBig').property('checked') : d3.select('#tLocal').property('checked'); }
+
+function paint(){
+  markers.style('display', d => isOn(d) ? null : 'none');
+  markers.selectAll('circle').classed('sel', d => sel.has(d.n));
+  const chosen = DATA.places.filter(d => sel.has(d.n));
+  const ttl = document.getElementById('ttl');
+  const sub = document.getElementById('sub');
+  const body = document.getElementById('body');
+
+  if (!chosen.length){
+    ttl.textContent = 'Samanlikning';
+    sub.textContent = 'Ingen valde enno – klikk på ein stad i kartet.';
+    body.className = 'empty';
+    body.innerHTML = 'Prøv t.d. Bergen mot Voss, eller Sogndal mot Florø: to fjordarmar, to infinitivsendingar. Klikk på 2–4 stader for å samanlikne orda.';
+    return;
+  }
+  body.className = '';
+  const words = [['jeg','«jeg»'],['ikke','«ikke»'],['hva','«hva»'],['hvordan','«hvordan»'],['na','«nå»']];
+  let html = '<table><thead><tr><th>ord</th>' + chosen.map(c=>`<th>${c.n}</th>`).join('') + '</tr></thead><tbody>';
+  words.forEach(([k,lab]) => {
+    html += `<tr><td class="w">${lab}</td>` + chosen.map(c=>`<td>${c.w[k]}</td>`).join('') + '</tr>';
+  });
+  html += '<tr><td class="w">mål</td>' + chosen.map(c=>`<td>${c.omr}</td>`).join('') + '</tr></tbody></table>';
+  if (chosen.length === 1){
+    html += `<div class="fact" style="border-color:${RG[chosen[0].grp].c}">${chosen[0].f}</div>`;
+  } else {
+    html += '<div class="fact" style="border-color:#2b3a48">' + chosen.map(c=>
+      `<b style="color:${RG[c.grp].c}">${c.n}</b>: ${c.f}`).join('<br>') + '</div>';
+  }
+  ttl.textContent = chosen.length === 1 ? chosen[0].n : 'Samanlikning';
+  sub.textContent = chosen.length === 1
+    ? chosen[0].omr + ' · ' + RG[chosen[0].grp].label
+    : chosen.length + ' stader valde · klikk att for å fjerne';
+  body.innerHTML = html;
+}
+
+function zoomTo(keys){
+  const feats = fylkeFC.features.filter(f => keys==='all' ? true : f.properties.region === keys);
+  const fc = {type:'FeatureCollection', features: feats};
+  const [[x0,y0],[x1,y1]] = path.bounds(fc);
+  const k = Math.min(11, .88 / Math.max((x1-x0)/W, (y1-y0)/H));
+  const tx = W/2 - k*(x0+x1)/2, ty = H/2 - k*(y0+y1)/2;
+  svg.transition().duration(750).call(zoom.transform, d3.zoomIdentity.translate(tx,ty).scale(k));
+}
+document.querySelectorAll('#controls button').forEach(b =>
+  b.addEventListener('click', () => zoomTo(b.dataset.z)));
+document.getElementById('tBig').addEventListener('change', paint);
+document.getElementById('tLocal').addEventListener('change', paint);
+
+document.getElementById('legend').innerHTML = Object.keys(RG).map(k=>{
+  const n = DATA.places.filter(p=>p.grp===k).length;
+  return `<div><i style="background:${RG[k].c}"></i>${RG[k].label} <span style="color:#6f7d8a">(${n})</span></div>`;
+}).join('');
+
+paint();
+</script>
+</body>
+</html>
