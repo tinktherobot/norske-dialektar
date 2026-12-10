@@ -191,7 +191,9 @@ function paint(){
   }
   ttl.textContent = chosen.length === 1 ? chosen[0].n : 'Samanlikning';
   sub.textContent = chosen.length === 1
-    ? chosen[0].omr + ' · ' + RG[chosen[0].grp].label
+    ? (chosen[0].omr.toLowerCase() === RG[chosen[0].grp].label.toLowerCase()
+        ? RG[chosen[0].grp].label
+        : chosen[0].omr + ' · ' + RG[chosen[0].grp].label)
     : chosen.length + ' stader valde · klikk att for å fjerne';
   body.innerHTML = html;
 }
